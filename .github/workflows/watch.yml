@@ -2,8 +2,9 @@ name: watch
 
 # Never add pull_request triggers: this repository is public and the job uses secrets.
 on:
+  # Only a backup: GitHub skipped it for hours, so every run starts the next one (job "next").
   schedule:
-    - cron: "23 * * * *"
+    - cron: "23 */6 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -30,3 +31,18 @@ jobs:
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
           WORKER_TOKEN: ${{ secrets.WORKER_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+
+  next:
+    needs: watch
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # This environment waits 50 minutes before the job starts, without using a machine.
+    environment: hourly
+    # Only this job may start runs. It never sees the secrets or a downloaded video.
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run watch.yml --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
