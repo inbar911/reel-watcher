@@ -1,6 +1,6 @@
 // This repository and its logs are public: never print captions, summaries, links, ids or server answers.
 import { execFile } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -183,6 +183,8 @@ async function main() {
     });
     console.log(`Saved ${result.saved}, failed ${result.failed}, ${result.reason}`);
     await rpc("finish", result);
+    // Only a full, clean batch starts the next run at once. Anything else waits, so a pause or a fault never loops.
+    if (result.reason === "done" && reels.length === BATCH && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "more=true\n");
     if (result.reason === "error") process.exitCode = 1;
   } finally {
     rmSync(folder, { recursive: true, force: true });
