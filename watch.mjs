@@ -90,7 +90,7 @@ export async function watch(reel, file, apiKey) {
     ] }],
     generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, temperature: 0, mediaResolution: "MEDIA_RESOLUTION_LOW" },
   });
-  for (let attempt = 1; attempt <= 4; attempt++) {
+  for (let attempt = 1; attempt <= 10; attempt++) {
     try {
       const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
         method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": apiKey }, body, signal: AbortSignal.timeout(180_000),
@@ -108,7 +108,8 @@ export async function watch(reel, file, apiKey) {
       if (error instanceof Stop) throw error;
       console.log("Gemini did not answer");
     }
-    await sleep(20_000 * attempt);
+    // Gemini is often overloaded for a few minutes. Giving up costs a 50 minute wait.
+    await sleep(Math.min(20_000 * attempt, 60_000));
   }
   throw new Stop("error");
 }
