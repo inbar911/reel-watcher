@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { parseLabel, runBatch } from "./watch.mjs";
+
+const reels = (count) => Array.from({ length: count }, (_, id) => ({ id }));
+const label = { category: "קוד", summary: "x" };
+
+async function simulate(count, failures, watchVideo = async () => label) {
+  const written = [];
+  const result = await runBatch({
+    reels: reels(count),
+    fetchVideo: async ({ id }) => failures[id] ?? null,
+    watchVideo,
+    save: async ({ id }, value) => void written.push([id, value.failure ?? "ok"]),
+    pause: async () => {},
+  });
+  return { result, written };
+}
+
+test("accepts only known categories and non-empty summaries", () => {
+  assert.deepEqual(parseLabel('{"category":"קוד","summary":" a\\n b "}'), { category: "קוד", summary: "a b" });
+  assert.equal(parseLabel('{"category":"hacked","summary":"a"}'), null);
+  assert.equal(parseLabel('{"category":"קוד","summary":" "}'), null);
+  assert.equal(parseLabel("not json"), null);
+});
+
+test("one bad video is written down and the run goes on", async () => {
+  const { result, written } = await simulate(3, { 0: "not downloadable", 2: "over 14MB" });
+  assert.deepEqual(written, [[0, "not downloadable"], [1, "ok"], [2, "over 14MB"]]);
+  assert.deepEqual(result, { saved: 1, failed: 2, reason: "done" });
+});
+
+test("three download failures in a row stop the run without blaming the videos", async () => {
+  const bad = "not downloadable";
+  const { result, written } = await simulate(6, { 1: bad, 2: bad, 3: bad });
+  assert.deepEqual(written, [[0, "ok"]]);
+  assert.deepEqual(result, { saved: 1, failed: 0, reason: "blocked" });
+});
+
+test("an unexpected failure still reports what was saved", async () => {
+  const { result } = await simulate(3, {}, async ({ id }) => {
+    if (id === 1) throw new Error("boom");
+    return label;
+  });
+  assert.deepEqual(result, { saved: 1, failed: 0, reason: "error" });
+});
