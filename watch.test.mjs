@@ -18,9 +18,13 @@ async function simulate(count, failures, watchVideo = async () => label) {
 }
 
 test("accepts only known categories and non-empty summaries", () => {
-  assert.deepEqual(parseLabel('{"category":"קוד","summary":" a\\n b "}'), { category: "קוד", summary: "a b" });
-  assert.equal(parseLabel('{"category":"hacked","summary":"a"}'), null);
-  assert.equal(parseLabel('{"category":"קוד","summary":" "}'), null);
+  const answer = { category: "קוד", summary: " a\n b ", title: "t", points: ["p", "p ", 5], takeaways: [], signals: ["hacked", "comment"], comment_word: " AI " };
+  const parse = (change) => parseLabel(JSON.stringify({ ...answer, ...change }));
+  assert.deepEqual(parse({}), { category: "קוד", summary: "a b", details: { title: "t", points: ["p"], takeaways: [], signals: ["comment"], comment_word: "AI" } });
+  assert.equal("comment_word" in JSON.parse(JSON.stringify(parse({ signals: [] }).details)), false);
+  assert.equal(parse({ category: "hacked" }), null);
+  assert.equal(parse({ summary: " " }), null);
+  assert.equal(parse({ points: "p" }), null);
   assert.equal(parseLabel("not json"), null);
 });
 
