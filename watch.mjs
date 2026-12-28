@@ -81,6 +81,10 @@ export async function download(reel, file) {
   return existsSync(file) ? null : "over 14MB";
 }
 
+// Gemini answers 429 both for a short burst limit and for the daily quota. Only the daily one is worth a long pause.
+export const isDailyLimit = (body) =>
+  (body?.error?.details ?? []).some(({ violations }) => violations?.some(({ quotaId }) => quotaId?.includes("PerDay")));
+
 export async function watch(reel, file, apiKey) {
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: INSTRUCTIONS }] },
@@ -100,10 +104,10 @@ export async function watch(reel, file, apiKey) {
         return parseLabel(parts.map((part) => part.text ?? "").join(""));
       }
       console.log(`Gemini answered ${response.status}`);
-      if (response.status === 429) throw new Stop("quota");
+      if (response.status === 429 && isDailyLimit(await response.json())) throw new Stop("quota");
       // 400 is about this one video. Anything else below 500 is about the key.
       if (response.status === 400) return null;
-      if (response.status < 500) throw new Stop("error");
+      if (response.status < 500 && response.status !== 429) throw new Stop("error");
     } catch (error) {
       if (error instanceof Stop) throw error;
       console.log("Gemini did not answer");

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseLabel, runBatch } from "./watch.mjs";
+import { isDailyLimit, parseLabel, runBatch } from "./watch.mjs";
 
 const reels = (count) => Array.from({ length: count }, (_, id) => ({ id }));
 const label = { category: "קוד", summary: "x" };
@@ -26,6 +26,13 @@ test("accepts only known categories and non-empty summaries", () => {
   assert.equal(parse({ summary: " " }), null);
   assert.equal(parse({ points: "p" }), null);
   assert.equal(parseLabel("not json"), null);
+});
+
+test("only a daily limit counts as a used up quota", () => {
+  const body = (quotaId) => ({ error: { details: [{ retryDelay: "30s" }, { violations: [{ quotaId }] }] } });
+  assert.equal(isDailyLimit(body("GenerateRequestsPerDayPerProjectPerModel-FreeTier")), true);
+  assert.equal(isDailyLimit(body("GenerateRequestsPerMinutePerProjectPerModel-FreeTier")), false);
+  assert.equal(isDailyLimit({ error: {} }), false);
 });
 
 test("one bad video is written down and the run goes on", async () => {
