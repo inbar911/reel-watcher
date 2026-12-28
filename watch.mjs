@@ -85,7 +85,8 @@ export async function download(reel, file) {
 export const isDailyLimit = (body) =>
   (body?.error?.details ?? []).some(({ violations }) => violations?.some(({ quotaId }) => quotaId?.includes("PerDay")));
 
-export async function watch(reel, file, apiKey) {
+// mayAsk counts the request and answers false when this worker's daily share is used up.
+export async function watch(reel, file, apiKey, mayAsk) {
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: INSTRUCTIONS }] },
     contents: [{ role: "user", parts: [
@@ -95,6 +96,7 @@ export async function watch(reel, file, apiKey) {
     generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, temperature: 0, mediaResolution: "MEDIA_RESOLUTION_LOW" },
   });
   for (let attempt = 1; attempt <= 10; attempt++) {
+    if (!(await mayAsk())) throw new Stop("quota");
     try {
       const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
         method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": apiKey }, body, signal: AbortSignal.timeout(180_000),
@@ -181,7 +183,7 @@ async function main() {
         rmSync(file, { force: true });
         return download(reel, file);
       },
-      watchVideo: (reel) => watch(reel, file, GEMINI_API_KEY),
+      watchVideo: (reel) => watch(reel, file, GEMINI_API_KEY, () => rpc("request", {})),
       save: (reel, { category = null, summary = null, details = null, failure = null }) =>
         rpc("save", { post_id: reel.id, new_category: category, new_summary: summary, new_details: details, failure }),
       pause: () => sleep(4000 + Math.random() * 4000),

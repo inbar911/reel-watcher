@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isDailyLimit, parseLabel, runBatch } from "./watch.mjs";
+import { isDailyLimit, parseLabel, runBatch, watch } from "./watch.mjs";
 
 const reels = (count) => Array.from({ length: count }, (_, id) => ({ id }));
 const label = { category: "קוד", summary: "x" };
@@ -33,6 +33,13 @@ test("only a daily limit counts as a used up quota", () => {
   assert.equal(isDailyLimit(body("GenerateRequestsPerDayPerProjectPerModel-FreeTier")), true);
   assert.equal(isDailyLimit(body("GenerateRequestsPerMinutePerProjectPerModel-FreeTier")), false);
   assert.equal(isDailyLimit({ error: {} }), false);
+});
+
+test("a used up daily share stops the run before asking Gemini", async (t) => {
+  const request = t.mock.method(globalThis, "fetch", async () => assert.fail("asked Gemini"));
+  const { result } = await simulate(3, {}, (reel) => watch(reel, import.meta.filename, "key", async () => false));
+  assert.deepEqual(result, { saved: 0, failed: 0, reason: "quota" });
+  assert.equal(request.mock.callCount(), 0);
 });
 
 test("one bad video is written down and the run goes on", async () => {
